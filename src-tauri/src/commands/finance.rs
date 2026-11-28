@@ -44,6 +44,34 @@ pub async fn parties_list(db: State<'_, Db>) -> AppResult<Vec<Party>> {
 }
 
 #[tauri::command]
+pub async fn parties_create(db: State<'_, Db>, input: PartyInput) -> AppResult<Party> {
+    create_party(&db.store().await?, input).await
+}
+
+pub(crate) async fn create_party(s: &Store, input: PartyInput) -> AppResult<Party> {
+    let name = input.name.trim().to_string();
+    if name.len() < 2 {
+        return Err(AppError::Validation("Party name must be at least 2 characters.".into()));
+    }
+    let p_type_str = match input.party_type {
+        PartyType::Customer => "customer",
+        PartyType::Vendor => "vendor",
+    };
+    if s.parties().find_one(doc! { "name": &name, "type": p_type_str }).await?.is_some() {
+        return Err(AppError::Conflict(format!("A {} named “{}” already exists.", p_type_str, name)));
+    }
+    let party = Party {
+        id: new_id(),
+        name,
+        party_type: input.party_type,
+        phone: input.phone.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()),
+        gstin: input.gstin.map(|g| g.trim().to_uppercase()).filter(|g| !g.is_empty()),
+    };
+    s.parties().insert_one(&party).await?;
+    Ok(party)
+}
+
+#[tauri::command]
 pub async fn categories_list(db: State<'_, Db>) -> AppResult<Vec<ExpenseCategory>> {
     let s = db.store().await?;
     find_all(&s.categories(), doc! {}, doc! { "direction": 1, "name": 1 }).await

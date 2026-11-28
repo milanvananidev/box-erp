@@ -30,6 +30,7 @@ macro_rules! app_commands {
             commands::finance::transactions_delete,
             commands::finance::transactions_find_similar,
             commands::finance::parties_list,
+            commands::finance::parties_create,
             commands::finance::categories_list,
             commands::finance::dashboard_cash_flow,
             commands::workers::workers_roster,

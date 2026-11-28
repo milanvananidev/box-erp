@@ -1,10 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { format } from "date-fns";
 import { toast } from "sonner";
-import { AlertTriangle, ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Plus } from "lucide-react";
 import { Sheet, SheetBody, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -17,6 +17,7 @@ import { formatDate, formatINR, toPaise } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { modKeyLabel, useHotkeys } from "@/hooks/use-hotkeys";
 import { useCategories, useCreateTransaction, useParties, useSimilarTransactions } from "../api";
+import { CreatePartyDialog } from "./CreatePartyDialog";
 import { modeLabel } from "./badges";
 
 const schema = z.object({
@@ -39,6 +40,7 @@ export function TransactionSheet() {
   const create = useCreateTransaction();
   const { data: cats = [] } = useCategories();
   const { data: parties = [] } = useParties();
+  const [createPartyOpen, setCreatePartyOpen] = useState(false);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -218,19 +220,40 @@ export function TransactionSheet() {
               </FormField>
             </div>
 
-            <FormField label={dir === "in" ? "Customer" : "Vendor / Payee"} hint="Optional — links the entry to the party ledger">
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-foreground">
+                  {dir === "in" ? "Customer / Client" : "Vendor / Supplier"}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCreatePartyOpen(true)}
+                  className="flex items-center gap-1 text-[11px] font-semibold text-brand-700 hover:text-brand-800 cursor-pointer"
+                >
+                  <Plus className="size-3" /> New {dir === "in" ? "Customer" : "Vendor"}
+                </button>
+              </div>
               <Controller control={control} name="partyId" render={({ field }) => (
                 <Select value={field.value ?? NO_PARTY} onValueChange={(v) => field.onChange(v === NO_PARTY ? undefined : v)}>
-                  <SelectTrigger><SelectValue placeholder="None" /></SelectTrigger>
+                  <SelectTrigger><SelectValue placeholder="Select party (optional)" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={NO_PARTY}>None</SelectItem>
+                    <div className="p-1 border-b border-border/60">
+                      <button
+                        type="button"
+                        onClick={() => setCreatePartyOpen(true)}
+                        className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-semibold text-brand-700 hover:bg-brand-50 cursor-pointer"
+                      >
+                        <Plus className="size-3.5" /> Add new {dir === "in" ? "customer" : "vendor"}…
+                      </button>
+                    </div>
+                    <SelectItem value={NO_PARTY}>None (General)</SelectItem>
                     {visibleParties.map((p) => (
                       <SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               )} />
-            </FormField>
+            </div>
 
             <FormField label="Particulars" htmlFor="txn-particulars" error={errors.particulars?.message} required>
               <Textarea id="txn-particulars" rows={2} placeholder="e.g. Kraft paper 150 GSM – 4 rolls" aria-invalid={!!errors.particulars} {...register("particulars")} />
@@ -267,6 +290,13 @@ export function TransactionSheet() {
           </SheetFooter>
         </form>
       </SheetContent>
+
+      <CreatePartyDialog
+        open={createPartyOpen}
+        onOpenChange={setCreatePartyOpen}
+        type={dir === "in" ? "customer" : "vendor"}
+        onCreated={(p) => setValue("partyId", p.id)}
+      />
     </Sheet>
   );
 }

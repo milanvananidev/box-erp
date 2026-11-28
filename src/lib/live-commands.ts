@@ -12,6 +12,7 @@ export const LIVE_COMMANDS = new Set<string>([
   "transactions_delete",
   "transactions_find_similar",
   "parties_list",
+  "parties_create",
   "categories_list",
   "dashboard_cash_flow",
   // Workers & HR

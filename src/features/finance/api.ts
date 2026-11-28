@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { differenceInCalendarDays, parseISO } from "date-fns";
 import { command } from "@/lib/ipc";
 import { categories, parties, transactions } from "@/data/mock/seed";
-import type { Direction, PaymentMode, Transaction } from "@/types/domain";
+import type { Direction, PaymentMode, Transaction, Party, PartyType } from "@/types/domain";
 
 export interface TransactionInput {
   date: string;
@@ -13,6 +13,25 @@ export interface TransactionInput {
   partyId?: string;
   particulars: string;
   reference?: string;
+}
+
+export interface PartyInput {
+  name: string;
+  type: PartyType;
+  phone?: string;
+  gstin?: string;
+}
+
+function mockCreateParty(input: PartyInput): Party {
+  const p: Party = {
+    id: `p${parties.length + 1}`,
+    name: input.name.trim(),
+    type: input.type,
+    phone: input.phone?.trim() || undefined,
+    gstin: input.gstin?.trim() || undefined,
+  };
+  parties.push(p);
+  return p;
 }
 
 /* ── mock "database" mutations (in-memory, reset on reload) ── */
@@ -82,6 +101,16 @@ export const useSimilarTransactions = (input: Parameters<typeof mockSimilar>[0],
 export const useParties = () => useQuery({ queryKey: ["parties"], queryFn: () => command("parties_list", undefined, () => parties), staleTime: Infinity });
 export const useCategories = () =>
   useQuery({ queryKey: ["categories"], queryFn: () => command("categories_list", undefined, () => categories), staleTime: Infinity });
+
+export function useCreateParty() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: PartyInput) => command("parties_create", { input }, () => mockCreateParty(input)),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["parties"] });
+    },
+  });
+}
 
 function useInvalidateFinance() {
   const qc = useQueryClient();

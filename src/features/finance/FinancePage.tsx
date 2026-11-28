@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { endOfMonth, format, startOfMonth, subDays, subMonths } from "date-fns";
 import { downloadXlsx } from "@/lib/xlsx";
-import { Download, MoreHorizontal, Trash2, FileInput, FileSpreadsheet, ArrowDownLeft, Plus } from "lucide-react";
+import { Download, MoreHorizontal, Trash2, FileInput, FileSpreadsheet, ArrowDownLeft, Plus, Building2 } from "lucide-react";
 import { toast } from "sonner";
 import { usePageMeta } from "@/hooks/use-page-meta";
 import { DataTable, type DataColumn } from "@/components/shared/DataTable";
@@ -16,10 +16,11 @@ import { ArrowDownToLine, ArrowUpRight, Scale } from "lucide-react";
 import { formatDate, formatINR } from "@/lib/format";
 import { useUI } from "@/stores/ui";
 import { cn } from "@/lib/utils";
-import type { Direction, PaymentMode, Transaction } from "@/types/domain";
-import { useDeleteTransaction, useTransactions } from "./api";
+import type { Direction, PaymentMode, Transaction, PartyType } from "@/types/domain";
+import { useDeleteTransaction, useTransactions, useParties } from "./api";
 import { DirectionIcon, ModeBadge, OriginTag, SourceTag, modeLabel } from "./components/badges";
 import { ImportVyaparDialog } from "./components/ImportVyaparDialog";
+import { CreatePartyDialog } from "./components/CreatePartyDialog";
 
 type Period = "this_month" | "last_month" | "last_30" | "last_90" | "all";
 const periods: Record<Period, string> = {
@@ -74,10 +75,13 @@ export default function FinancePage() {
   const direction = (params.get("direction") as Direction | null) ?? "all";
   const [period, setPeriod] = useState<Period>("this_month");
   const [mode, setMode] = useState<PaymentMode | "all">("all");
+  const [partyFilter, setPartyFilter] = useState<string>("all");
+  const [addPartyType, setAddPartyType] = useState<PartyType | null>(null);
   const [toDelete, setToDelete] = useState<Transaction | null>(null);
   const [showVyaparImport, setShowVyaparImport] = useState(false);
 
   const { data, isLoading, error, refetch } = useTransactions();
+  const { data: parties = [] } = useParties();
   const del = useDeleteTransaction();
   const openTxn = useUI((s) => s.openTxnSheet);
 
@@ -89,17 +93,24 @@ export default function FinancePage() {
         !t.matchedTo &&
         (direction === "all" || t.direction === direction) &&
         (mode === "all" || t.mode === mode) &&
+        (!partyFilter || partyFilter === "all" || t.partyId === partyFilter) &&
         (!range || (t.date >= range[0] && t.date <= range[1])),
     );
-  }, [data, period, direction, mode]);
+  }, [data, period, direction, mode, partyFilter]);
 
   const totals = useMemo(() => {
     const range = periodRange(period);
-    const inRange = (data ?? []).filter((t) => !t.matchedTo && (!range || (t.date >= range[0] && t.date <= range[1])) && (mode === "all" || t.mode === mode));
+    const inRange = (data ?? []).filter(
+      (t) =>
+        !t.matchedTo &&
+        (!range || (t.date >= range[0] && t.date <= range[1])) &&
+        (mode === "all" || t.mode === mode) &&
+        (!partyFilter || partyFilter === "all" || t.partyId === partyFilter),
+    );
     const inn = inRange.filter((t) => t.direction === "in").reduce((s, t) => s + t.amount, 0);
     const out = inRange.filter((t) => t.direction === "out").reduce((s, t) => s + t.amount, 0);
     return { inn, out, net: inn - out };
-  }, [data, period, mode]);
+  }, [data, period, mode, partyFilter]);
 
   const columns = useMemo<DataColumn<Transaction>[]>(
     () => [
@@ -116,9 +127,21 @@ export default function FinancePage() {
                 <SourceTag source={row.original.source} />
                 <OriginTag origin={row.original.origin} />
               </div>
-              {row.original.partyName && <div className="text-xs text-muted-foreground">{row.original.partyName}</div>}
             </div>
           </div>
+        ),
+      },
+      {
+        accessorKey: "partyName",
+        header: "Party",
+        cell: ({ row }) => (
+          row.original.partyName ? (
+            <span className="font-semibold text-foreground/90 text-xs">
+              {row.original.partyName}
+            </span>
+          ) : (
+            <span className="text-muted-foreground text-xs italic">—</span>
+          )
         ),
       },
       { accessorKey: "category", header: "Category" },
@@ -213,10 +236,36 @@ export default function FinancePage() {
                 <SelectItem value="upi">UPI</SelectItem>
               </SelectContent>
             </Select>
+            <Select value={partyFilter} onValueChange={setPartyFilter}>
+              <SelectTrigger className="w-[160px]"><SelectValue placeholder="All parties" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All parties</SelectItem>
+                {parties.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name} ({p.type === "customer" ? "Customer" : "Vendor"})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </>
         }
         actions={
           <>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="text-xs h-9 px-3 font-medium cursor-pointer">
+                  <Building2 className="size-3.5" /> Add Party
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setAddPartyType("vendor")} className="cursor-pointer">
+                  <Plus className="size-3 mr-1" /> New Vendor / Supplier
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setAddPartyType("customer")} className="cursor-pointer">
+                  <Plus className="size-3 mr-1" /> New Customer / Client
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               variant="outline"
               size="sm"
@@ -292,6 +341,13 @@ export default function FinancePage() {
       <ImportVyaparDialog
         open={showVyaparImport}
         onOpenChange={setShowVyaparImport}
+      />
+
+      <CreatePartyDialog
+        open={!!addPartyType}
+        onOpenChange={(v) => !v && setAddPartyType(null)}
+        type={addPartyType ?? "vendor"}
+        onCreated={(p) => setPartyFilter(p.id)}
       />
     </div>
   );

@@ -81,6 +81,16 @@ pub struct Party {
     pub gstin: Option<String>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PartyInput {
+    pub name: String,
+    #[serde(rename = "type")]
+    pub party_type: PartyType,
+    pub phone: Option<String>,
+    pub gstin: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ExpenseCategory {
